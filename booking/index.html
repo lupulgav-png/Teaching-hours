@@ -164,14 +164,13 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .block .seg { margin-bottom: 8px; }
 @keyframes up { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
-.steps { display: flex; flex-direction: column; gap: 4px; }
-.step { display: flex; align-items: center; gap: 12px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
-.step i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--surface-2); color: var(--ink-3); flex: none; }
-.step span { display: flex; flex-direction: column; font-weight: 600; font-size: 15px; }
-.step small { font-weight: 400; color: var(--ink-3); }
-.step.done i { background: var(--ok-soft); color: var(--ok); }
-.step.cur { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.step.cur i { background: var(--accent); color: var(--accent-ink); }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.step { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 12px; font-size: 14px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.step.done { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.step.cur { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.step.cancel { color: var(--bad); }
+.calstate { display: flex; align-items: center; gap: 6px; color: var(--ok); font-size: 14px; flex-wrap: wrap; }
+.calstate svg { width: 16px; height: 16px; }
 .lesson { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 15px; }
 .lesson .muted { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .block > .btn.primary.sm { margin-bottom: 6px; }

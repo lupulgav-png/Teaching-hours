@@ -115,12 +115,12 @@
   }
   function genMsg(a, kind) { return kind === 'room' ? P.roomMessage(a, msgOpts(a, kind)) : P.studentMessage(a, msgOpts(a, kind)); }
   function getMsg(a, kind, mode) {
-    if (mode === 'plain') return P.plainLine(a);
+    if (mode === 'plain') return P.compactLine(a);
     const o = a.msg && a.msg[kind];
     return o && o.text != null ? o.text : genMsg(a, kind);
   }
   const msgStale = (a, kind) => { const o = a.msg && a.msg[kind]; return !!(o && o.text != null && o.sig !== P.sigOf(a, kind)); };
-  const calStale = a => (a.cal.state === 'ics' || a.cal.state === 'verified') && a.cal.sig !== P.sigOf(a, 'student');
+  const calStale = a => a.cal.state !== 'none' && a.cal.sig !== P.sigOf(a, 'student');
   function touch(a) { a.updatedAt = Date.now(); save(); }
   function setStatus(a, k) {
     if (a.status === k) return;
@@ -144,7 +144,6 @@
   }
   function phoneClean(p) { return String(p || '').replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^0(\d{9})$/, '+41$1'); }
   function waLink(phone, text) { const p = phoneClean(phone).replace('+', ''); return 'https://wa.me/' + (p || '') + '?text=' + encodeURIComponent(text); }
-  function smsLink(phone, text) { return 'sms:' + phoneClean(phone) + '&body=' + encodeURIComponent(text); }
 
   /* ─── Toast ────────────────────────────────────────── */
   let toastTimer;
@@ -214,8 +213,7 @@
     const past = ACTIVE(a) && isPast(a);
     const flags = [];
     if (conf.length) flags.push(`<span class="flag warn">${I.warn} Überschneidung</span>`);
-    if (a.cal.state === 'verified') flags.push(`<span class="flag ok">${I.cal} im Kalender</span>`);
-    else if (a.cal.state === 'ics') flags.push(`<span class="flag">${I.cal} ICS ungeprüft</span>`);
+    if (a.cal.state !== 'none') flags.push(`<span class="flag ok">${I.cal} Kalender</span>`);
     if (calStale(a)) flags.push(`<span class="flag warn">Kalender veraltet</span>`);
     let quick = '';
     if (a.status === 'offen') quick = `<button class="btn sm" data-act="quick-copy" data-id="${a.id}" data-kind="room">${I.copy} Raumanfrage</button>`;
@@ -311,7 +309,7 @@
     const others = scope === 'draft' ? db.appts.concat(db.drafts) : db.appts;
     const conf = P.conflictsFor(a, others);
     if (!conf.length) return '';
-    return `<div class="alert warn">${I.warn}<div><b>Überschneidung</b> mit ${conf.map(c => esc((c.name || 'Entwurf') + ' (' + c.time + '–' + P.endTime(c) + ')')).join(', ')}.<br><small>Es wird nichts verändert – du entscheidest. Termine aus Apple Kalender kann die Web-App nicht lesen.</small></div></div>`;
+    return `<div class="alert warn">${I.warn}<div><b>Überschneidung</b> mit ${conf.map(c => esc((c.name || 'Entwurf') + ' (' + c.time + '–' + P.endTime(c) + ')')).join(', ')}.<br><small>Du entscheidest, ob du trotzdem speicherst.</small></div></div>`;
   }
 
   function refreshDerived(obj, scope) {
@@ -325,15 +323,15 @@
   function viewNew() {
     let h = `<header class="top"><h1>Neuer Termin</h1></header>
     <section class="card voice">
-      <p class="lead">Sprich oder tippe einen oder mehrere Termine:</p>
-      <textarea id="voice" rows="3" placeholder="«Neue Privatlektion mit Sarah, nächsten Mittwoch um 19 Uhr, 90 Minuten, Säulensaal.»">${esc(ui.voice)}</textarea>
+      
+      <textarea id="voice" rows="3" placeholder="z.B. Sarah, Mittwoch 19 Uhr, 90 Minuten, Säulensaal">${esc(ui.voice)}</textarea>
       <div class="voice-actions">
         ${SR ? `<button class="btn mic ${ui.listening ? 'rec' : ''}" data-act="mic">${I.mic} ${ui.listening ? 'Stopp' : 'Sprechen'}</button>` : ''}
         <button class="btn primary" data-act="parse">Erkennen</button>
       </div>
-      <p class="hint">${SR ? 'Tipp: Mehrere Termine mit «… und noch eine Privatlektion mit …» oder je eine Zeile.' : 'Tipp: Tippe auf das Mikrofon der iPhone-Tastatur, um zu diktieren. Mehrere Termine je eine Zeile.'}</p>
+      ${SR ? '' : '<p class="hint">Zum Sprechen: Mikrofon auf der iPhone-Tastatur. Mehrere Termine je eine Zeile.</p>'}
     </section>
-    <button class="btn ghost wide" data-act="blank-draft">${I.plus} Formular ohne Spracheingabe</button>`;
+    <button class="btn ghost wide" data-act="blank-draft">${I.plus} Formular</button>`;
     if (db.drafts.length) {
       h += `<h2 class="sec">Bitte prüfen (${db.drafts.length})</h2>`;
       h += db.drafts.map((d, i) => `<section class="card draft">
@@ -416,13 +414,12 @@
     const nextL = kind === 'room' ? 'Als «Raum angefragt» markieren' : 'Als «Schülerin bestätigt» markieren';
     return `<article class="card msg" id="msg-${key}">
       <div class="row1"><h3>${esc(a.name)}</h3><span class="muted">${whenLine(a)}</span></div>
-      <p class="muted small">${kind === 'room' ? 'An Raumverwaltung ' + esc(a.location || '') + (loc.contact ? ' (' + esc(loc.contact) + ')' : '') : 'An ' + esc(a.name)} · ${esc(P.placeLabel(a))}</p>
+      <p class="muted small">${kind === 'room' ? 'Raumanfrage' + (loc.contact ? ' an ' + esc(loc.contact) : '') : 'Bestätigung an ' + esc(a.name.split(' ')[0])} · ${esc(P.placeLabel(a))}</p>
       ${msgStale(a, kind) && mode === 'text' ? `<div class="alert warn">${I.warn}<div>Termindaten wurden nach deiner Bearbeitung geändert. <button class="link" data-act="reset-msg" data-id="${a.id}" data-kind="${kind}">Text neu erstellen</button></div></div>` : ''}
-      <textarea class="msgtext" data-act-input="msg" data-id="${a.id}" data-kind="${kind}" rows="${mode === 'plain' ? 2 : 7}" ${mode === 'plain' ? 'readonly' : ''}>${esc(text)}</textarea>
+      <textarea class="msgtext" data-act-input="msg" data-id="${a.id}" data-kind="${kind}" rows="${mode === 'plain' ? 1 : 7}" ${mode === 'plain' ? 'readonly' : ''}>${esc(text)}</textarea>
       <div class="msg-actions">
         <button class="btn primary" data-act="copy" data-id="${a.id}" data-kind="${kind}">${I.copy} Kopieren</button>
         <a class="btn" href="${esc(waLink(phone, text))}" target="_blank" rel="noopener" data-act="sent" data-id="${a.id}" data-kind="${kind}">WhatsApp</a>
-        <a class="btn" href="${esc(smsLink(phone, text))}" data-act="sent" data-id="${a.id}" data-kind="${kind}">SMS</a>
         ${mode === 'text' ? `<button class="btn ghost" data-act="reword" data-id="${a.id}" data-kind="${kind}" title="Neu formulieren">↻</button>` : ''}
       </div>
       ${ui.copied[key] && a.status !== nextK ? `<button class="btn next wide" data-act="set-status" data-id="${a.id}" data-k="${nextK}">${I.check} ${nextL}</button>` : ''}
@@ -430,7 +427,7 @@
   }
   function modeSwitch() {
     const m = S().msgMode;
-    return `<div class="seg"><button class="${m === 'text' ? 'on' : ''}" data-act="msg-mode" data-v="text">Nachricht</button><button class="${m === 'plain' ? 'on' : ''}" data-act="msg-mode" data-v="plain">Nur Termin</button></div>`;
+    return `<div class="seg"><button class="${m === 'text' ? 'on' : ''}" data-act="msg-mode" data-v="text">Nachricht</button><button class="${m === 'plain' ? 'on' : ''}" data-act="msg-mode" data-v="plain">Kurz</button></div>`;
   }
   function viewMsgs() {
     const list = sortAppts(db.appts.filter(ACTIVE));
@@ -490,7 +487,7 @@
     </section>
 
     <section class="card">
-      <h2>Orte, Säle &amp; Raumverwaltung</h2>
+      <h2>Orte &amp; Säle</h2>
       ${s.locations.map((l, i) => `<div class="loc">
         <div class="loc-head"><input class="loc-name" data-loc="${i}" data-lf="name" value="${esc(l.name)}" placeholder="Ort / Strasse"><button class="icon" data-act="loc-del" data-i="${i}" aria-label="Ort löschen">${I.close}</button></div>
         <label class="fld"><span>Säle (mit Komma getrennt)</span><input data-loc="${i}" data-lf="rooms" value="${esc(l.rooms.join(', '))}"></label>
@@ -498,27 +495,13 @@
           <label class="fld"><span>Raumverwaltung (Vorname)</span><input data-loc="${i}" data-lf="contact" value="${esc(l.contact)}" placeholder="für «Hoi …»"></label>
           <label class="fld"><span>Telefon Raumverwaltung</span><input type="tel" data-loc="${i}" data-lf="phone" value="${esc(l.phone)}" placeholder="für WhatsApp/SMS"></label>
         </div>
-        <label class="fld"><span>Adresse für Schülerinnen (optional)</span><input data-loc="${i}" data-lf="address" value="${esc(l.address)}" placeholder="z.B. Albulastrasse 00, 8048 Zürich"></label>
       </div>`).join('')}
       <button class="btn ghost" data-act="loc-add">${I.plus} Ort hinzufügen</button>
-      <label class="fld"><span>Zusatz für jede Raumanfrage (optional)</span><textarea data-set="roomExtra" rows="2" placeholder="z.B. «Ich bräuchte die Musikanlage.»">${esc(s.roomExtra)}</textarea></label>
     </section>
 
     <section class="card">
-      <h2>Apple Kalender</h2>
-      <label class="fld"><span>Zielkalender (Name in Apple Kalender)</span><input data-set="calendarName" value="${esc(s.calendarName)}"></label>
-      <p class="muted small">Die App erzeugt eine ICS-Datei. Eine Web-App kann den Zielkalender nicht selbst wählen und keine bestehenden Einträge lesen. Welcher Kalender verwendet wird, entscheidet iOS – deshalb wird jeder Eintrag erst als «ungeprüft» geführt, bis du ihn bestätigst.</p>
-      <div class="alert ${t ? (t.ok ? 'ok' : 'warn') : 'info'}">${I.cal}<div>${t ? (t.ok ? `Getestet am ${esc(new Date(t.at).toLocaleDateString('de-CH'))}: Termin landete im Kalender «${esc(s.calendarName)}».` : `Getestet am ${esc(new Date(t.at).toLocaleDateString('de-CH'))}: Termin landete in einem <b>anderen</b> Kalender. Siehe Tipp unten.`) : '<b>Noch nicht getestet.</b> Öffne einmal den Test-Termin auf dem iPhone und prüfe, in welchem Kalender er landet.'}</div></div>
-      <div class="btnrow"><button class="btn" data-act="ics-test">${I.cal} Test-Termin öffnen</button></div>
-      <div class="btnrow"><button class="btn sm" data-act="ics-test-ok">Landete im richtigen Kalender</button><button class="btn sm" data-act="ics-test-bad">Landete woanders</button></div>
-      <details><summary>Tipp: gelben Kalender sicherstellen</summary>
-        <ol class="small">
-          <li>iPhone <b>Einstellungen → Apps → Kalender → Standardkalender</b> auf «${esc(s.calendarName)}» setzen. Neue Termine aus ICS-Dateien landen dann normalerweise dort.</li>
-          <li>Zeigt iOS beim Hinzufügen eine Kalenderauswahl, dort «${esc(s.calendarName)}» wählen.</li>
-          <li>Danach in Apple Kalender kurz prüfen und in der App «Im Kalender geprüft» tippen.</li>
-        </ol>
-        <p class="small muted">Soll die Auswahl ohne Prüfung zuverlässig automatisch klappen, braucht es eine native Lösung (z.B. Apple-Kurzbefehl oder eigene iOS-App).</p>
-      </details>
+      <h2>Kalender</h2>
+      <p class="small muted">Damit Termine im gelben Kalender landen: iPhone-Einstellungen → Apps → Kalender → <b>Standardkalender</b> auf den gelben Kalender stellen.</p>
     </section>
 
     <section class="card">
@@ -531,15 +514,14 @@
       ${cryptoOK ? (locked
         ? `<p class="small">${I.lock} PIN aktiv – Daten sind auf diesem Gerät verschlüsselt gespeichert. Sperre nach ${s.lockMinutes} Min. im Hintergrund.</p>
            <div class="btnrow"><button class="btn" data-act="pin-change">PIN ändern</button><button class="btn" data-act="lock-now">Jetzt sperren</button><button class="btn danger" data-act="pin-remove">PIN entfernen</button></div>`
-        : `<p class="small muted">Ohne PIN liegen die Daten unverschlüsselt im Speicher dieses Browsers.</p><button class="btn primary" data-act="pin-set">${I.lock} PIN festlegen</button>`)
+        : `<button class="btn primary" data-act="pin-set">${I.lock} PIN festlegen</button>`)
       : '<p class="small muted">Verschlüsselung ist nur über https verfügbar.</p>'}
     </section>
 
     <section class="card">
       <h2>Daten</h2>
-      <p class="small muted">Alle Daten bleiben auf diesem Gerät. Mach ab und zu ein Backup (z.B. in iCloud Drive) – auch für den Umzug auf ein neues iPhone.</p>
+      <p class="small muted">Daten bleiben nur auf diesem iPhone. Ab und zu ein Backup sichern.</p>
       <div class="btnrow"><button class="btn" data-act="backup">Backup sichern</button><label class="btn">Backup laden<input type="file" accept="application/json,.json" data-act-change="restore" hidden></label></div>
-      <p class="small muted" id="persist-info"></p>
       <button class="btn danger ghost" data-act="wipe">Alle Daten löschen</button>
     </section>
     <p class="foot">Private Booking Assistant · v1</p>`;
@@ -568,27 +550,23 @@
 
   function sheetAppt(a) {
     const st = STATUS[a.status];
-    const steps = STEPS.map((s, i) => `<button class="step ${a.status !== 'storniert' && st.i >= i ? 'done' : ''} ${a.status === s.k ? 'cur' : ''}" data-act="set-status" data-id="${a.id}" data-k="${s.k}"><i>${i + 1}</i><span>${esc(s.label)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</span></button>`).join('');
+    const steps = STEPS.map((s, i) => `<button class="step ${a.status !== 'storniert' && st.i >= i ? 'done' : ''} ${a.status === s.k ? 'cur' : ''}" data-act="set-status" data-id="${a.id}" data-k="${s.k}">${esc(s.k === 'offen' ? 'Raum offen' : s.label)}</button>`).join('');
     const showStudent = st.i >= 2 || a.status === 'storniert';
     return `<h2 class="sheet-title">${esc(a.name || 'Privatlektion')} ${chip(a)}</h2>
-      <section class="block"><h3>Status</h3><div class="steps">${steps}</div>
-        <div class="btnrow">${a.status === 'storniert' ? `<button class="btn" data-act="set-status" data-id="${a.id}" data-k="offen">Reaktivieren</button>` : `<button class="btn danger ghost sm" data-act="set-status" data-id="${a.id}" data-k="storniert">Stornieren</button>`}</div></section>
-      <section class="block"><h3>Termin</h3>${apptForm(a, 'appt')}</section>
+      <section class="block"><div class="steps">${steps}${a.status === 'storniert' ? `<button class="step" data-act="set-status" data-id="${a.id}" data-k="offen">Reaktivieren</button>` : `<button class="step cancel" data-act="set-status" data-id="${a.id}" data-k="storniert">Storniert</button>`}</div></section>
       <section class="block" id="sheet-msgs"><h3>Nachrichten</h3>${modeSwitch()}
-        ${msgCard(a, 'room')}
-        ${showStudent ? msgCard(a, 'student') : '<p class="muted small">Die Bestätigung an die Schülerin wird erstellt, sobald der Raum bestätigt ist.</p>'}</section>
-      <section class="block" id="sheet-cal"><h3>Apple Kalender</h3>${calBox(a)}</section>
+        ${showStudent ? msgCard(a, 'student') : msgCard(a, 'room')}</section>
+      <section class="block" id="sheet-cal"><h3>Kalender</h3>${calBox(a)}</section>
+      <section class="block"><h3>Termin bearbeiten</h3>${apptForm(a, 'appt')}</section>
       <section class="block"><button class="btn danger ghost wide" data-act="delete" data-id="${a.id}">Termin löschen</button></section>`;
   }
   function calBox(a) {
-    const s = S();
-    let state = '';
-    if (a.cal.state === 'none') state = `<div class="alert info">${I.cal}<div>Noch nicht im Kalender.${STATUS[a.status].i < 2 ? ' <small>(Empfohlen nach Raumbestätigung.)</small>' : ''}</div></div>`;
-    if (a.cal.state === 'ics') state = `<div class="alert warn">${I.cal}<div><b>ICS übergeben</b> am ${esc(new Date(a.cal.at).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' }))} – Zielkalender <b>noch nicht geprüft</b>.<br><small>Schau in Apple Kalender nach, ob «Privatlektion – ${esc(a.name)}» im Kalender «${esc(s.calendarName)}» liegt.</small></div></div>
-      <div class="btnrow"><button class="btn primary sm" data-act="cal-verify" data-id="${a.id}">${I.check} Im Kalender «${esc(s.calendarName)}» geprüft</button><button class="btn sm" data-act="cal-reset" data-id="${a.id}">Nicht angekommen</button></div>`;
-    if (a.cal.state === 'verified') state = `<div class="alert ok">${I.check}<div>Von dir geprüft: im Kalender «${esc(a.cal.calendar || s.calendarName)}» (${esc(new Date(a.cal.at).toLocaleDateString('de-CH'))}).</div></div>`;
-    if (calStale(a)) state += `<div class="alert warn">${I.warn}<div><b>Termin wurde danach geändert.</b> Den alten Eintrag in Apple Kalender bitte anpassen oder löschen und neu übernehmen.</div></div>`;
-    return state + `<div class="btnrow"><button class="btn" data-act="ics" data-id="${a.id}" ${a.date && a.time ? '' : 'disabled'}>${I.cal} ${a.cal.state === 'none' ? 'In Apple Kalender übernehmen' : 'Erneut übergeben'}</button></div>`;
+    const dis = a.date && a.time ? '' : 'disabled';
+    let h = '';
+    if (a.cal.state !== 'none') h += `<p class="calstate">${I.check} An Kalender übergeben (${esc(new Date(a.cal.at).toLocaleDateString('de-CH'))}) <button class="link" data-act="cal-reset" data-id="${a.id}">zurücksetzen</button></p>`;
+    if (calStale(a)) h += `<div class="alert warn">${I.warn}<div>Termin danach geändert – alten Kalendereintrag anpassen.</div></div>`;
+    return h + `<div class="btnrow"><button class="btn primary" data-act="ics" data-id="${a.id}" ${dis}>${I.cal} In Kalender eintragen</button>
+      <button class="btn ghost sm" data-act="ics-share" data-id="${a.id}" ${dis}>Als Datei</button></div>`;
   }
   function sheetCust(c) {
     const ls = lessonsOf(c);
@@ -608,28 +586,30 @@
 
   /* ─── ICS übergeben ────────────────────────────────── */
   function addrFor(a) { const l = locByName(a.location); return l && l.address; }
-  async function openICS(list, filename) {
+  function icsFile(list, filename) {
+    return new File([P.buildICS(list, { addressFor: addrFor })], filename, { type: 'text/calendar' });
+  }
+  // Öffnet die Kalender-Vorschau von iOS («Zum Kalender hinzufügen»)
+  function openICS(list) {
     const ics = P.buildICS(list, { addressFor: addrFor });
-    const file = new File([ics], filename, { type: 'text/calendar' });
-    const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-    // iOS Safari: data-URL öffnet direkt die Kalender-Vorschau. Als Home-Bildschirm-App über Teilen-Menü.
-    if (standalone && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+    location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
+  }
+  async function shareICS(list, filename) {
+    const file = icsFile(list, filename);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
     }
-    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (isIOS) { location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics); return true; }
     const url = URL.createObjectURL(file);
     const aEl = document.createElement('a'); aEl.href = url; aEl.download = filename; document.body.appendChild(aEl); aEl.click(); aEl.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    return true;
   }
-  async function icsFor(a) {
+  const icsName = a => 'Privatlektion-' + (a.name || 'Termin').replace(/[^\wäöüÄÖÜ-]+/g, '_') + '-' + a.date + '.ics';
+  function markCal(a) {
     if (a.cal.state !== 'none') a.icsSeq = (a.icsSeq || 0) + 1;
-    const ok = await openICS([a], 'Privatlektion-' + (a.name || 'Termin').replace(/[^\wäöüÄÖÜ-]+/g, '_') + '-' + a.date + '.ics');
-    if (!ok) return;
     a.cal = { state: 'ics', at: Date.now(), sig: P.sigOf(a, 'student') };
-    touch(a); rerender();
+    touch(a);
   }
+  function icsFor(a) { markCal(a); openICS([a]); setTimeout(() => (ui.sheet ? rerenderSheet() : rerender()), 300); }
 
   /* ─── Aktionen ─────────────────────────────────────── */
   const A = {
@@ -659,7 +639,7 @@
     'sent': t => { ui.copied[t.dataset.id + t.dataset.kind] = true; setTimeout(() => (ui.sheet ? rerenderSheet() : rerender()), 400); return 'default'; },
     'copy-all-plain': async () => {
       const list = sortAppts(db.appts.filter(a => a.status === 'offen' || a.status === 'raum'));
-      const ok = await copyText(list.map(a => P.plainLine(a, { withName: true })).join('\n'));
+      const ok = await copyText(list.map(a => P.compactLine(a)).join('\n'));
       toast(ok ? list.length + ' Termine kopiert' : 'Kopieren nicht möglich');
     },
     'reword': t => { const a = getAppt(t.dataset.id); const k = t.dataset.kind; a.variant[k] = (a.variant[k] || 0) + 1; delete a.msg[k]; touch(a); ui.sheet ? rerenderSheet() : rerender(); },
@@ -677,7 +657,7 @@
       ui.sheet ? rerenderSheet() : rerender();
     },
     'ics': t => { const a = getAppt(t.dataset.id); if (a) icsFor(a); },
-    'cal-verify': t => { const a = getAppt(t.dataset.id); a.cal = { state: 'verified', at: Date.now(), sig: a.cal.sig, calendar: S().calendarName }; touch(a); rerenderSheet(); toast('Als geprüft markiert'); },
+    'ics-share': t => { const a = getAppt(t.dataset.id); if (!a) return; markCal(a); shareICS([a], icsName(a)); rerenderSheet(); },
     'cal-reset': t => { const a = getAppt(t.dataset.id); a.cal = { state: 'none' }; touch(a); rerenderSheet(); },
     'delete': t => { if (!confirm('Termin endgültig löschen?')) return; db.appts = db.appts.filter(a => a.id !== t.dataset.id); save(); ui.sheet = null; rerender(); toast('Gelöscht'); },
     'cust-enable': () => { S().customersEnabled = true; save(); rerender(); },
@@ -688,12 +668,6 @@
     'set-dur': t => { S().defaultDuration = Number(t.dataset.v); save(); rerender(); },
     'loc-add': () => { S().locations.push({ id: uid(), name: '', contact: '', phone: '', address: '', rooms: [] }); save(); rerender(); },
     'loc-del': t => { const l = S().locations[t.dataset.i]; if (!confirm(`Ort «${l.name}» löschen? Bestehende Termine behalten den Namen.`)) return; S().locations.splice(t.dataset.i, 1); save(); rerender(); },
-    'ics-test': () => {
-      const d = new Date(); d.setDate(d.getDate() + 1);
-      openICS([{ id: 'test-' + uid(), name: 'TEST (bitte löschen)', date: P.isoDate(d), time: '12:00', duration: 15, location: '', room: '', notes: 'Test des Private Booking Assistant. Prüfe den Kalender und lösche diesen Eintrag.' }], 'Test-Privatlektion.ics');
-    },
-    'ics-test-ok': () => { S().icsTest = { ok: true, at: Date.now() }; save(); rerender(); },
-    'ics-test-bad': () => { S().icsTest = { ok: false, at: Date.now() }; save(); rerender(); },
     'pin-set': () => pinFlow('set'),
     'pin-change': () => pinFlow('change'),
     'pin-remove': async () => { if (!confirm('PIN entfernen? Daten werden danach unverschlüsselt gespeichert.')) return; key = null; localStorage.removeItem(LS.lock); localStorage.removeItem(LS.enc); await save(); rerender(); toast('PIN entfernt'); },
