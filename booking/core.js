@@ -402,6 +402,12 @@
     return s;
   }
 
+  // Kurzformat: «Fr. 4.12, 17:00-18:00»
+  function compactLine(a) {
+    const d = parseISO(a.date);
+    return WD_SHORT[d.getDay()] + '. ' + d.getDate() + '.' + (d.getMonth() + 1) + ', ' + a.time + '-' + endTime(a);
+  }
+
   /* ─── Konflikte ────────────────────────────────────── */
   function overlaps(a, b) {
     if (!a.date || !b.date || !a.time || !b.time || a.date !== b.date) return false;
@@ -454,6 +460,6 @@
     WD, WD_SHORT, MON, pad, isoDate, parseISO, addDays, startOfDay, timeToMin, minToTime, endTime, startDT, endDT,
     fmtDateLong, fmtDateShort, relDay, fmtClock, fmtDur, placeLabel, placePhrase, atLocation,
     splitEntries, parseEntry, parseSpeech, compact,
-    sigOf, roomMessage, studentMessage, plainLine, overlaps, conflictsFor, buildICS, hash,
+    sigOf, roomMessage, studentMessage, plainLine, compactLine, overlaps, conflictsFor, buildICS, hash,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
